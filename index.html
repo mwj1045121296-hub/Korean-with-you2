@@ -1,0 +1,288 @@
+import React, { useState } from 'react';
+import { MessageCircle, Send, RotateCcw, CheckCircle, AlertCircle } from 'lucide-react';
+
+const KoreanPractice = () => {
+  const [selectedScenario, setSelectedScenario] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [userInput, setUserInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+
+  const scenarios = [
+    {
+      id: 'convenience',
+      title: '便利店',
+      emoji: '🏪',
+      description: '购物、结账等日常对话',
+      systemPrompt: '你是一位韩国便利店的店员。用户正在练习韩语对话。请用韩语回应用户，保持自然友好的语气。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    },
+    {
+      id: 'bank',
+      title: '银行',
+      emoji: '🏦',
+      description: '开户、取款、咨询业务',
+      systemPrompt: '你是一位韩国银行的职员。用户正在练习韩语对话。请用韩语回应用户，保持专业礼貌的语气。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    },
+    {
+      id: 'bus',
+      title: '公交车',
+      emoji: '🚌',
+      description: '问路、买票等场景',
+      systemPrompt: '你是一位韩国公交车司机或乘客。用户正在练习韩语对话。请用韩语回应用户，保持日常对话的语气。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    },
+    {
+      id: 'classroom',
+      title: '课堂',
+      emoji: '📚',
+      description: '与老师、同学交流',
+      systemPrompt: '你是一位韩国大学的教授或同学。用户正在练习韩语对话。请用韩语回应用户，保持学术或友好的语气。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    },
+    {
+      id: 'landlord',
+      title: '房东',
+      emoji: '🏠',
+      description: '租房、维修等事宜',
+      systemPrompt: '你是一位韩国的房东。用户正在练习韩语对话。请用韩语回应用户，保持礼貌但直接的语气。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    },
+    {
+      id: 'friend',
+      title: '朋友',
+      emoji: '👫',
+      description: '日常闲聊、约见面',
+      systemPrompt: '你是用户的韩国朋友。用户正在练习韩语对话。请用韩语回应用户，保持轻松友好的语气，可以使用半语（반말）。如果用户的韩语有语法错误、用词不当或不自然的表达，请在回复后用中文指出错误并提供正确的说法。每次回复格式：\n\n[韩语回复]\n\n【纠正】如果有错误，用中文说明'
+    }
+  ];
+
+  const startScenario = (scenario) => {
+    setSelectedScenario(scenario);
+    const greeting = getGreeting(scenario.id);
+    setMessages([{
+      role: 'assistant',
+      content: greeting
+    }]);
+  };
+
+  const getGreeting = (scenarioId) => {
+    const greetings = {
+      convenience: '안녕하세요! 어서 오세요. 무엇을 도와드릴까요?',
+      bank: '안녕하세요, 고객님. 무엇을 도와드릴까요?',
+      bus: '안녕하세요. 어디 가세요?',
+      classroom: '안녕하세요! 오늘 수업 잘 들으셨어요?',
+      landlord: '안녕하세요. 무슨 일이세요?',
+      friend: '야! 오랜만이야. 요즘 어떻게 지내?'
+    };
+    return greetings[scenarioId] || '안녕하세요!';
+  };
+
+  const resetConversation = () => {
+    if (selectedScenario) {
+      const greeting = getGreeting(selectedScenario.id);
+      setMessages([{
+        role: 'assistant',
+        content: greeting
+      }]);
+      setUserInput('');
+    }
+  };
+
+  const sendMessage = async () => {
+    if (!userInput.trim() || isLoading) return;
+
+    const newUserMessage = {
+      role: 'user',
+      content: userInput
+    };
+
+    setMessages(prev => [...prev, newUserMessage]);
+    setUserInput('');
+    setIsLoading(true);
+
+    try {
+      const conversationHistory = [...messages, newUserMessage].map(msg => ({
+        role: msg.role,
+        content: msg.content
+      }));
+
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: selectedScenario.systemPrompt,
+          messages: conversationHistory
+        })
+      });
+
+      const data = await response.json();
+      const assistantMessage = data.content
+        .filter(item => item.type === 'text')
+        .map(item => item.text)
+        .join('\n');
+
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: assistantMessage
+      }]);
+    } catch (error) {
+      console.error('Error:', error);
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: '抱歉，发生了错误。请重试。'
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyPress = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  if (!selectedScenario) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center mb-12">
+            <h1 className="text-4xl font-bold text-gray-800 mb-3">韩语对话练习</h1>
+            <p className="text-lg text-gray-600">选择一个场景开始练习吧！</p>
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {scenarios.map(scenario => (
+              <button
+                key={scenario.id}
+                onClick={() => startScenario(scenario)}
+                className="bg-white rounded-2xl p-6 shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1"
+              >
+                <div className="text-5xl mb-4">{scenario.emoji}</div>
+                <h3 className="text-xl font-bold text-gray-800 mb-2">{scenario.title}</h3>
+                <p className="text-gray-600 text-sm">{scenario.description}</p>
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-12 bg-white rounded-2xl p-6 shadow-lg">
+            <h2 className="text-xl font-bold text-gray-800 mb-3 flex items-center">
+              <CheckCircle className="w-5 h-5 mr-2 text-green-500" />
+              功能说明
+            </h2>
+            <ul className="space-y-2 text-gray-700">
+              <li className="flex items-start">
+                <span className="text-blue-500 mr-2">•</span>
+                <span>AI会用韩语与你对话，模拟真实场景</span>
+              </li>
+              <li className="flex items-start">
+                <span className="text-blue-500 mr-2">•</span>
+                <span>如果你的韩语有错误，AI会在回复后用中文纠正</span>
+              </li>
+              <li className="flex items-start">
+                <span className="text-blue-500 mr-2">•</span>
+                <span>你可以随时重置对话，重新开始练习</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+      <div className="max-w-3xl mx-auto">
+        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+          <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-6 text-white">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <span className="text-4xl">{selectedScenario.emoji}</span>
+                <div>
+                  <h2 className="text-2xl font-bold">{selectedScenario.title}</h2>
+                  <p className="text-blue-100 text-sm">{selectedScenario.description}</p>
+                </div>
+              </div>
+              <div className="flex space-x-2">
+                <button
+                  onClick={resetConversation}
+                  className="p-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors"
+                  title="重置对话"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => setSelectedScenario(null)}
+                  className="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors text-sm font-medium"
+                >
+                  返回
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="h-96 overflow-y-auto p-6 space-y-4 bg-gray-50">
+            {messages.map((message, index) => (
+              <div
+                key={index}
+                className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-xs lg:max-w-md px-4 py-3 rounded-2xl ${
+                    message.role === 'user'
+                      ? 'bg-blue-500 text-white'
+                      : 'bg-white shadow-md text-gray-800'
+                  }`}
+                >
+                  <div className="whitespace-pre-wrap break-words">{message.content}</div>
+                </div>
+              </div>
+            ))}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-white shadow-md px-4 py-3 rounded-2xl">
+                  <div className="flex space-x-2">
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
+                    <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="p-4 bg-white border-t border-gray-200">
+            <div className="flex space-x-2">
+              <input
+                type="text"
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                onKeyPress={handleKeyPress}
+                placeholder="用韩语输入你的对话..."
+                className="flex-1 px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={isLoading}
+              />
+              <button
+                onClick={sendMessage}
+                disabled={isLoading || !userInput.trim()}
+                className="px-6 py-3 bg-blue-500 text-white rounded-xl hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors flex items-center space-x-2"
+              >
+                <Send className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 bg-white rounded-xl p-4 shadow-md">
+          <div className="flex items-start space-x-2 text-sm text-gray-600">
+            <AlertCircle className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" />
+            <p>AI会在回复后用<span className="font-bold">【纠正】</span>标记指出你的韩语错误，帮助你改进</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default KoreanPractice;
